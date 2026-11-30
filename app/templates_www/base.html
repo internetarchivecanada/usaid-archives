@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}USAID.gov, Rebuilt{% endblock %}</title>
+<meta name="description" content="USAID's own archive editions of usaid.gov (2012–2017 and 2017–2020), rebuilt from Wayback Machine captures by Wayback Machine Labs at the Internet Archive.">
+<style>
+:root{--ink:#1f2328;--mut:#5d6670;--rule:#d8dde3;--bg:#fff;--soft:#f4f6f8;--accent:#0b4f8a;--accent2:#ba0c2f}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.55 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg)}
+a{color:var(--accent)}
+.notice{background:#1b1b1b;color:#eee;font-size:13px;padding:7px 16px;text-align:center}.notice a{color:#fff}
+.wrap{max-width:980px;margin:0 auto;padding:0 16px}
+header{border-bottom:3px solid var(--accent2)}
+header .wrap{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px;padding-top:16px;padding-bottom:12px}
+header .name{font-size:21px;font-weight:700;color:var(--ink);text-decoration:none}
+header nav a{margin-left:16px;font-size:15px}
+main{padding:22px 0 48px}
+h1{font-size:28px;line-height:1.25;margin:4px 0 12px}
+h2{font-size:20px;margin:30px 0 10px;padding-bottom:4px;border-bottom:1px solid var(--rule)}
+.lead{font-size:18px;max-width:760px}
+.eds{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin:20px 0}
+.ed{border:1px solid var(--rule);border-top:4px solid var(--accent);padding:16px 18px;background:#fff}
+.ed h3{margin:0 0 4px;font-size:22px}.ed h3 a{text-decoration:none}
+.ed .sub{color:var(--mut);font-size:14px;margin-bottom:10px}
+.ed ul{margin:8px 0 12px;padding-left:18px;font-size:15px}
+.btn{display:inline-block;background:var(--accent);color:#fff;text-decoration:none;padding:8px 14px;border-radius:4px;font-size:15px;border:0;cursor:pointer}
+form.q{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+form.q input[type=search]{flex:1 1 300px;font-size:17px;padding:9px 11px;border:1px solid #9aa4ae;border-radius:4px}
+form.q select{font-size:15px;padding:7px}
+.res{list-style:none;padding:0;margin:0}
+.res li{padding:12px 0;border-bottom:1px solid var(--rule)}
+.res .t{font-weight:600;font-size:17px}
+.meta{font-size:13px;color:var(--mut)}
+.snip{font-size:14px;margin-top:3px}
+mark{background:#ffe48a}
+.tag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:3px;background:var(--soft);color:var(--mut);margin-right:6px;text-transform:uppercase;letter-spacing:.03em}
+.pager{display:flex;gap:16px;margin:18px 0;font-size:15px}
+.prose{max-width:760px}.prose li{margin-bottom:6px}
+table.tl{border-collapse:collapse;font-size:15px;margin:8px 0}table.tl td{padding:5px 14px 5px 0;border-bottom:1px solid var(--rule);vertical-align:top}
+table.tl td:first-child{white-space:nowrap;color:var(--mut)}
+footer{border-top:1px solid var(--rule);padding:16px 0 32px;font-size:13px;color:var(--mut)}
+@media (max-width:600px){header nav a{margin:0 14px 0 0}h1{font-size:24px}}
+</style></head><body>
+<div class="notice">A rebuild of www.usaid.gov as it stood on January 19, 2025, from <a href="https://web.archive.org/web/20250119/https://www.usaid.gov/">Wayback Machine captures</a>, by Wayback Machine Labs at the Internet Archive. Not a USAID website.</div>
+<header><div class="wrap"><a class="name" href="{{ url_for('home') }}">USAID.gov, Rebuilt</a>
+<nav><a href="{{ url_for('edition', ed='2025', path='') }}">usaid.gov</a><a href="/usaid-archives/">2012–2020 archives</a><a href="/usaid-ddl/">Data Library</a><a href="{{ url_for('search') }}">Search</a><a href="{{ url_for('about') }}">About</a></nav></div></header>
+<main><div class="wrap">{% block main %}{% endblock %}</div></main>
+<footer><div class="wrap">Rebuilt by Wayback Machine Labs at the Internet Archive from captures of www.usaid.gov saved by the Wayback Machine up to January 19, 2025. Every page says which capture it came from. <a href="{{ url_for('about') }}">About this rebuild</a>.</div></footer>
+</body></html>

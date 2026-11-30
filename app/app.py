@@ -11,14 +11,28 @@ from flask import Flask, render_template, request, abort, redirect, Response, se
 DATA = os.environ.get("UA_DATA", "/Volumes/8tb-ext/data/usaid-archives")
 COPYDB = os.path.join(DATA, "copy.db")
 SEARCHDB = os.path.join(DATA, "search.db")
-EDITIONS = {
-    "2012-2017": {"host": "2012-2017.usaid.gov", "years": "2012–2017", "admin": "the Obama administration"},
-    "2017-2020": {"host": "2017-2020.usaid.gov", "years": "2017–2020", "admin": "the first Trump administration"},
+SITE = os.environ.get("UA_SITE", "archives")
+SITES = {
+    "archives": {
+        "2012-2017": {"host": "2012-2017.usaid.gov", "years": "2012–2017", "label": "the 2012–2017 archive"},
+        "2017-2020": {"host": "2017-2020.usaid.gov", "years": "2017–2020", "label": "the 2017–2020 archive"},
+    },
+    "www": {
+        "2025": {"host": "www.usaid.gov", "years": "January 19, 2025", "label": "usaid.gov"},
+    },
 }
+EDITIONS = SITES[SITE]
+# Where uncopied addresses go: the last capture before each site went offline.
+FALLBACK_TS = {"archives": "20250201000000", "www": "20250119000000"}[SITE]
+# Links between the USAID rebuilds on this server: send them to each other instead of to dead addresses.
+SIBLINGS = {"2012-2017.usaid.gov": "/usaid-archives/2012-2017", "2017-2020.usaid.gov": "/usaid-archives/2017-2020",
+            "www.usaid.gov": "/usaid-www/2025", "usaid.gov": "/usaid-www/2025"}
 HOSTS = {e["host"]: k for k, e in EDITIONS.items()}
+if "www.usaid.gov" in HOSTS:
+    HOSTS["usaid.gov"] = HOSTS["www.usaid.gov"]
 WB = "https://web.archive.org/web/"
 PER = 40
-app = Flask(__name__)
+app = Flask(__name__, template_folder="templates" if SITE == "archives" else "templates_" + SITE)
 
 
 class Prefix:
@@ -70,7 +84,10 @@ def fmt_n(x):
 
 def surt(host, path, query=""):
     """The Wayback Machine's urlkey for an address on one of the editions."""
-    h = ",".join(reversed(host.lower().split(".")))
+    host = host.lower()
+    if host.startswith("www."):
+        host = host[4:]
+    h = ",".join(reversed(host.split(".")))
     p = (path or "/").lower()
     if len(p) > 1:
         p = p.rstrip("/")
@@ -112,6 +129,11 @@ def make_rewriter(ed, page_url, ts):
             if s.fragment:
                 out += "#" + s.fragment
             return out
+        if h in SIBLINGS:
+            return SIBLINGS[h] + (s.path or "/") + (("?" + s.query) if s.query else "")
+        m = re.fullmatch(r"(?:www\.)?data\.usaid\.gov", h) and re.match(r"/(?:d|api/views)/([a-z0-9]{4}-[a-z0-9]{4})", s.path or "")
+        if m:
+            return f"/usaid-ddl/dataset/{m.group(1)}"
         if h.endswith("usaid.gov"):
             # USAID's other sites are offline too: send these links to the Wayback Machine, near the page's own date.
             return f"{WB}{ts}/{absu}"
@@ -131,7 +153,7 @@ def make_rewriter(ed, page_url, ts):
 NOTICE = """<div id="wml-notice" style="all:initial;display:block;background:#1b1b1b;color:#eee;font:13px/1.45 Arial,Helvetica,sans-serif;padding:7px 14px;text-align:center;position:relative;z-index:99999">
 Rebuilt by <a href="{home}" style="color:#fff;text-decoration:underline">Wayback Machine Labs</a> from the Wayback Machine's capture of
 <a href="{cap}" style="color:#fff;text-decoration:underline">{url}</a> on {date}. Not a USAID website.
-<a href="{search}" style="color:#fff;text-decoration:underline;margin-left:8px">Search the {years} archive</a></div>"""
+<a href="{search}" style="color:#fff;text-decoration:underline;margin-left:8px">Search {label}</a></div>"""
 
 
 def decode(b, ctype):
@@ -152,7 +174,7 @@ def serve_page(ed, row):
     rewrite, base = make_rewriter(ed, row["url"], ts)
     html = rewrite(html)
     note = NOTICE.format(home=url_for("home"), cap=f"{WB}{ts}/{row['url']}", url=escape(row["url"]), date=fmt_ts(ts),
-                         search=url_for("search", ed=ed), years=EDITIONS[ed]["years"])
+                         search=url_for("search", ed=ed), label=EDITIONS[ed]["label"])
     html, n = re.subn(r"(<body[^>]*>)", lambda m: m.group(1) + note, html, count=1, flags=re.I)
     if not n:
         html = note + html
@@ -194,7 +216,7 @@ def counts():
     return c
 
 
-app.jinja_env.globals.update(EDITIONS=EDITIONS, counts=counts)
+app.jinja_env.globals.update(EDITIONS=EDITIONS, counts=counts, SITE=SITE)
 app.jinja_env.filters["unq"] = lambda p: urllib.parse.unquote(p or "").lstrip("/")
 
 
@@ -265,7 +287,7 @@ def edition(ed, path):
         # hand over to the Wayback Machine's own copy from before the edition went offline. Files go to the raw
         # capture (id_) so stylesheets, scripts and images still work inside our pages.
         target = f"https://{host}{raw_path}" + (f"?{query}" if query else "")
-        ts = "20250201000000"
+        ts = FALLBACK_TS
         try:
             for p in (raw_path, urllib.parse.quote(raw_path, safe="/:@!$&'()*+,;=-._~")):
                 hit = cdb().execute("select ts from inv where urlkey=? or urlkey=?",

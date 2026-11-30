@@ -10,13 +10,13 @@ are indexed once, under the shortest address.
 PDFs: pdftotext. Word files: macOS textutil. Excel/PowerPoint (xlsx/pptx): text from their XML.
 """
 from urllib.parse import unquote, urlsplit
-import hashlib, html as htmlmod, io, os, re, sqlite3, subprocess, sys, tempfile, time, zipfile
+import json, hashlib, html as htmlmod, io, os, re, sqlite3, subprocess, sys, tempfile, time, zipfile
 from concurrent.futures import ThreadPoolExecutor
 
 DATA = os.environ.get("UA_DATA", "/Volumes/8tb-ext/data/usaid-archives")
 BIN = "/opt/homebrew/bin"
 MAXCHARS = 300_000
-EDS = {"2012-2017.usaid.gov": "2012-2017", "2017-2020.usaid.gov": "2017-2020"}
+EDS = json.loads(os.environ.get("UA_EDS", '{"2012-2017.usaid.gov": "2012-2017", "2017-2020.usaid.gov": "2017-2020"}'))
 
 
 def log(*a):
@@ -42,7 +42,7 @@ def clean(t):
 def page_text(b):
     s = b.decode("utf-8", "replace")
     title = re.search(r"<title[^>]*>(.*?)</title>", s, re.S | re.I)
-    title = clean(re.sub(r"\s*\|\s*Archive - U\.S\. Agency for International Development\s*$", "", title.group(1))) if title else ""
+    title = clean(re.sub(r"\s*\|\s*(?:Archive - )?U\.S\. Agency for International Development\s*$", "", title.group(1))) if title else ""
     s = re.sub(r"(?is)<(script|style|noscript|nav|header|footer)\b.*?</\1>", " ", s)
     m = re.search(r'(?is)<a id="main-content"></a>(.*)', s) or re.search(r"(?is)<main\b[^>]*>(.*?)</main>", s) or \
         re.search(r'(?is)id="main-content"[^>]*>(.*)', s) or re.search(r"(?is)<body[^>]*>(.*)", s)

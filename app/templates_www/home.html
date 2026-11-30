@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block main %}{% set c = counts().get('2025', {}) %}
+<h1>www.usaid.gov as it stood on January 19, 2025</h1>
+<p class="lead">USAID's website carried its programs, country pages, press releases, reports, data and guidance. In early February 2025 its homepage was replaced by a staff notice. This rebuild brings back every page and file of www.usaid.gov the Wayback Machine saved up to January 19, 2025. It includes pages that had been removed years before.</p>
+<form class="q" action="{{ url_for('search') }}"><input type="search" name="q" placeholder="Search pages, PDFs and documents" aria-label="Search"><button class="btn">Search</button></form>
+<div class="eds"><div class="ed"><h3><a href="{{ url_for('edition', ed='2025', path='') }}">Open usaid.gov</a></h3>
+<div class="sub">www.usaid.gov · newest capture of each page up to January 19, 2025</div>
+<ul><li>{{ c.get('page', 0)|n }} pages</li><li>{{ c.get('pdf', 0)|n }} PDFs</li>{% if c.get('document') %}<li>{{ c.get('document')|n }} other documents</li>{% endif %}</ul>
+<a class="btn" href="{{ url_for('edition', ed='2025', path='') }}">Open the homepage</a></div>
+<div class="ed"><h3>Also rebuilt</h3><ul>
+<li><a href="/usaid-archives/">USAID's 2012–2017 and 2017–2020 archive editions</a></li>
+<li><a href="/usaid-ddl/">Development Data Library</a> (data.usaid.gov)</li>
+<li><a href="/dec/">Development Experience Clearinghouse</a> (USAID's document library)</li>
+<li><a href="/ecd/">Environmental Compliance Database</a></li></ul>
+<p class="meta">Links from usaid.gov pages to these sites now open the rebuilt copies.</p></div></div>
+<p class="meta">Counts are of files copied so far; copying is still under way.</p>
+<h2>What happened to it</h2>
+<table class="tl">
+<tr><td>January 15, 2025</td><td>The full site, as captured by the Wayback Machine.</td></tr>
+<tr><td>February 6, 2025</td><td>The homepage shows only a notice: from February 7, 2025, all USAID direct-hire staff would be placed on administrative leave, with some exceptions.</td></tr>
+<tr><td>March 15, 2025</td><td>The homepage shows a later notice of administrative leave as of February 23, 2025.</td></tr>
+<tr><td>July 2, 2025</td><td>The homepage is an almost empty page with only the agency's name.</td></tr>
+<tr><td>November 30, 2026</td><td>www.usaid.gov refuses our request (403).</td></tr>
+</table>
+<p class="meta">Sources: Wayback Machine captures of www.usaid.gov on those dates; our own check on November 30, 2026.</p>
+{% endblock %}

@@ -26,3 +26,14 @@ Data lives on the studio's 8 TB drive at `/Volumes/8tb-ext/data/usaid-archives` 
 Jobs: launchd `com.wbmstudio.usaid-archives-copy` and `-index`, both behind `extdrive-gate`.
 
 Status: `python3.12 tools/copy.py status` and `python3.12 tools/index.py status`.
+
+## Also serves www.usaid.gov (service `usaid-www`)
+
+The same app and tools serve **www.usaid.gov as of 2025-01-19** at https://wayback-labs.sf.archive.org/usaid-www/
+(studio service `usaid-www`, port 8401), configured by environment:
+`UA_SITE=www` (templates in `app/templates_www/`), `UA_DATA=/Volumes/8tb-ext/data/usaid-www`,
+`UA_INV=/opt/services/usaid-www/src/inventory.csv`, `UA_CUTOFF=20250119235959`, `UA_EDS={"www.usaid.gov": "2025"}`.
+Its capture list (`tools/cdx.py`, 4,144 CDX pages of 200 captures up to 2025-01-19) and inventory live in the
+`usaid-www` repo. Deploy shared code to both: rsync `app/` and `tools/{copy,index}.py` to `/opt/services/usaid-archives/`
+and `/opt/services/usaid-www/`, then kickstart `com.wbmstudio.usaid-archives` and `com.wbmstudio.usaid-www`.
+Links between the USAID rebuilds (archive editions, www, data.usaid.gov datasets) are rewritten to each other.

@@ -1,0 +1,6 @@
+redir /usaid-archives /usaid-archives/
+handle_path /usaid-archives/* {
+	reverse_proxy 127.0.0.1:8399 {
+		header_up X-Forwarded-Prefix /usaid-archives
+	}
+}

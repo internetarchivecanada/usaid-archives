@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>com.wbmstudio.usaid-archives</string>
+  <key>ProgramArguments</key><array>
+    <string>/usr/local/libexec/extdrive-exec</string><string>/usr/local/libexec/extdrive-gate</string><string>/Volumes/8tb-ext</string>
+    <string>/bin/bash</string><string>/opt/services/usaid-archives/run.sh</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+  <key>ThrottleInterval</key><integer>10</integer>
+  <key>UserName</key><string>mattb</string>
+  <key>WorkingDirectory</key><string>/opt/services/usaid-archives</string>
+  <key>EnvironmentVariables</key><dict><key>PORT</key><string>8399</string></dict>
+  <key>StandardOutPath</key><string>/opt/services/usaid-archives/logs/stdout.log</string>
+  <key>StandardErrorPath</key><string>/opt/services/usaid-archives/logs/stderr.log</string>
+</dict></plist>

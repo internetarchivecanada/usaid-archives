@@ -109,6 +109,26 @@ CSSURL = re.compile(r'''url\(\s*(["']?)([^"')]+)\1\s*\)''', re.I)
 SRCSET = re.compile(r'''(srcset\s*=\s*)(["'])(.*?)\2''', re.I | re.S)
 
 
+DEC_DB = os.environ.get("DEC_DB", "/opt/services/dec/data/dec.db")
+
+
+def dec_code(path, query):
+    """The DEC document ID in a link to USAID's document library, if DEC Rebuilt has that document.
+    pdf.usaid.gov/pdf_docs/PA00ABCD.pdf, .../pnabc123.pdf, dec.usaid.gov/...?...ID=PA00ABCD"""
+    m = re.search(r"/pdf_docs/([A-Za-z0-9]{5,14})\.pdf$", path or "", re.I) or \
+        re.search(r"(?:^|&)(?:id|docid|ctid)=([A-Za-z]{2}[A-Za-z0-9]{3,12})(?:&|$)", query or "", re.I)
+    if not m:
+        return None
+    code = m.group(1).lower()
+    try:
+        c = getattr(_local, "dec", None)
+        if c is None:
+            c = _local.dec = sqlite3.connect(f"file:{DEC_DB}?mode=ro", uri=True, check_same_thread=False, timeout=5)
+        return code if c.execute("select 1 from docs where code=?", (code,)).fetchone() else None
+    except sqlite3.Error:
+        return None
+
+
 def make_rewriter(ed, page_url, ts):
     host = EDITIONS[ed]["host"]
     base = request.script_root + "/" + ed
@@ -134,6 +154,10 @@ def make_rewriter(ed, page_url, ts):
         m = re.fullmatch(r"(?:www\.)?data\.usaid\.gov", h) and re.match(r"/(?:d|api/views)/([a-z0-9]{4}-[a-z0-9]{4})", s.path or "")
         if m:
             return f"/usaid-ddl/dataset/{m.group(1)}"
+        if h in ("pdf.usaid.gov", "pdf.dec.org", "dec.usaid.gov"):
+            code = dec_code(s.path, s.query)
+            if code:
+                return f"/dec/doc/{code.upper()}"
         if h.endswith("usaid.gov"):
             # USAID's other sites are offline too: send these links to the Wayback Machine, near the page's own date.
             return f"{WB}{ts}/{absu}"

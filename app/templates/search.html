@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}{{ q ~ ' · ' if q }}Search · USAID Archive Editions, Rebuilt{% endblock %}
+{% block main %}
+<h1>Search</h1>
+<form class="q" action="{{ url_for('search') }}">
+<input type="search" name="q" value="{{ q }}" placeholder="Search pages, PDFs and documents" aria-label="Search" autofocus>
+<select name="ed" aria-label="Edition"><option value="">Both editions</option>{% for k, e in EDITIONS.items() %}<option value="{{ k }}" {{ 'selected' if ed==k }}>{{ e.years }}</option>{% endfor %}</select>
+<select name="kind" aria-label="Type"><option value="">Everything</option><option value="page" {{ 'selected' if kind=='page' }}>Pages</option><option value="pdf" {{ 'selected' if kind=='pdf' }}>PDFs</option><option value="document" {{ 'selected' if kind=='document' }}>Other documents</option></select>
+<button class="btn">Search</button></form>
+{% if not ready %}<p>Search is being built while the pages and files are copied. Until it is ready, open an edition and browse it: <a href="{{ url_for('edition', ed='2012-2017', path='') }}">2012–2017</a> or <a href="{{ url_for('edition', ed='2017-2020', path='') }}">2017–2020</a>.</p>
+{% elif q %}
+<p class="meta">{{ total|n }} result{{ '' if total == 1 else 's' }}</p>
+<ul class="res">{% for r in rows %}
+<li><div class="t"><a href="{{ url_for('edition', ed=r.ed, path=r.path|unq) }}">{{ r.title or r.url }}</a></div>
+<div class="meta"><span class="tag">{{ 'PDF' if r.kind=='pdf' else 'Document' if r.kind=='document' else 'Page' }}</span>{{ EDITIONS[r.ed].years }} edition · captured {{ r.ts|d }} · {{ r.url }}</div>
+<div class="snip">{{ snip(r.s) }}</div></li>
+{% endfor %}</ul>
+<div class="pager">{% if page > 1 %}<a href="{{ url_for('search', q=q, ed=ed, kind=kind, page=page-1) }}">← Previous</a>{% endif %}
+{% if page * per < total %}<a href="{{ url_for('search', q=q, ed=ed, kind=kind, page=page+1) }}">Next →</a>{% endif %}</div>
+{% endif %}
+{% endblock %}

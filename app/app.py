@@ -1,0 +1,286 @@
+"""USAID's archive editions (2012-2017.usaid.gov and 2017-2020.usaid.gov), rebuilt from Wayback Machine captures.
+
+Every page and file is served exactly as the Wayback Machine captured it; only links are rewritten as it is served, and a
+notice bar is added saying where it came from. Anything not copied is sent to the Wayback Machine's own copy.
+Flask, served under a path prefix (X-Forwarded-Prefix).
+"""
+import json, os, re, sqlite3, threading, urllib.parse
+from markupsafe import Markup, escape
+from flask import Flask, render_template, request, abort, redirect, Response, send_file, url_for
+
+DATA = os.environ.get("UA_DATA", "/Volumes/8tb-ext/data/usaid-archives")
+COPYDB = os.path.join(DATA, "copy.db")
+SEARCHDB = os.path.join(DATA, "search.db")
+EDITIONS = {
+    "2012-2017": {"host": "2012-2017.usaid.gov", "years": "2012–2017", "admin": "the Obama administration"},
+    "2017-2020": {"host": "2017-2020.usaid.gov", "years": "2017–2020", "admin": "the first Trump administration"},
+}
+HOSTS = {e["host"]: k for k, e in EDITIONS.items()}
+WB = "https://web.archive.org/web/"
+PER = 40
+app = Flask(__name__)
+
+
+class Prefix:
+    def __init__(self, wsgi):
+        self.wsgi = wsgi
+
+    def __call__(self, env, start):
+        p = env.get("HTTP_X_FORWARDED_PREFIX", "")
+        if p:
+            env["SCRIPT_NAME"] = p.rstrip("/")
+        return self.wsgi(env, start)
+
+
+app.wsgi_app = Prefix(app.wsgi_app)
+_local = threading.local()
+
+
+def cdb():
+    c = getattr(_local, "c", None)
+    if c is None:
+        c = _local.c = sqlite3.connect(f"file:{COPYDB}?mode=ro", uri=True, check_same_thread=False, timeout=10)
+        c.row_factory = sqlite3.Row
+    return c
+
+
+def sdb():
+    c = getattr(_local, "s", None)
+    if c is None and os.path.exists(SEARCHDB):
+        c = _local.s = sqlite3.connect(f"file:{SEARCHDB}?mode=ro", uri=True, check_same_thread=False, timeout=10)
+        c.row_factory = sqlite3.Row
+    return c
+
+
+MO = ["", "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November",
+      "December"]
+
+
+@app.template_filter("d")
+def fmt_ts(ts):
+    if not ts or len(ts) < 8:
+        return ""
+    return f"{MO[int(ts[4:6])]} {int(ts[6:8])}, {ts[:4]}"
+
+
+@app.template_filter("n")
+def fmt_n(x):
+    return f"{x:,}" if isinstance(x, int) else x
+
+
+def surt(host, path, query=""):
+    """The Wayback Machine's urlkey for an address on one of the editions."""
+    h = ",".join(reversed(host.lower().split(".")))
+    p = (path or "/").lower()
+    if len(p) > 1:
+        p = p.rstrip("/")
+    q = "&".join(sorted(query.lower().split("&"))) if query else ""
+    return f"{h}){p}" + (f"?{q}" if q else "")
+
+
+def lookup(host, path, query=""):
+    k = surt(host, path, query)
+    row = cdb().execute("select * from q where urlkey=? and status='done'", (k,)).fetchone()
+    if not row and not query:
+        # Drupal served /foo and /foo/index.html alike
+        row = cdb().execute("select * from q where urlkey=? and status='done'", (k + "/index.html",)).fetchone()
+    return row
+
+
+ATTR = re.compile(r'''((?:href|src|action|poster|data-src)\s*=\s*)(["'])(.*?)\2''', re.I | re.S)
+CSSURL = re.compile(r'''url\(\s*(["']?)([^"')]+)\1\s*\)''', re.I)
+SRCSET = re.compile(r'''(srcset\s*=\s*)(["'])(.*?)\2''', re.I | re.S)
+
+
+def make_rewriter(ed, page_url, ts):
+    host = EDITIONS[ed]["host"]
+    base = request.script_root + "/" + ed
+
+    def fix(u):
+        u = u.strip()
+        if not u or u.startswith(("#", "mailto:", "tel:", "javascript:", "data:")):
+            return u
+        absu = urllib.parse.urljoin(page_url, u)
+        s = urllib.parse.urlsplit(absu)
+        h = (s.hostname or "").lower()
+        if h.startswith("www.") and h[4:] in HOSTS:
+            h = h[4:]
+        if h in HOSTS:
+            out = request.script_root + "/" + HOSTS[h] + (s.path or "/")
+            if s.query:
+                out += "?" + s.query
+            if s.fragment:
+                out += "#" + s.fragment
+            return out
+        if h.endswith("usaid.gov"):
+            # USAID's other sites are offline too: send these links to the Wayback Machine, near the page's own date.
+            return f"{WB}{ts}/{absu}"
+        return absu
+
+    def rewrite(html):
+        html = ATTR.sub(lambda m: m.group(1) + m.group(2) + fix(m.group(3)) + m.group(2), html)
+        html = SRCSET.sub(lambda m: m.group(1) + m.group(2) + ", ".join(
+            " ".join([fix(p.strip().split(" ")[0])] + p.strip().split(" ")[1:]) for p in m.group(3).split(",") if p.strip())
+            + m.group(2), html)
+        html = CSSURL.sub(lambda m: "url(" + m.group(1) + fix(m.group(2)) + m.group(1) + ")", html)
+        return html
+
+    return rewrite, base
+
+
+NOTICE = """<div id="wml-notice" style="all:initial;display:block;background:#1b1b1b;color:#eee;font:13px/1.45 Arial,Helvetica,sans-serif;padding:7px 14px;text-align:center;position:relative;z-index:99999">
+Rebuilt by <a href="{home}" style="color:#fff;text-decoration:underline">Wayback Machine Labs</a> from the Wayback Machine's capture of
+<a href="{cap}" style="color:#fff;text-decoration:underline">{url}</a> on {date}. Not a USAID website.
+<a href="{search}" style="color:#fff;text-decoration:underline;margin-left:8px">Search the {years} archive</a></div>"""
+
+
+def decode(b, ctype):
+    m = re.search(r"charset=([\w-]+)", ctype or "", re.I) or re.search(rb'<meta[^>]+charset=["\']?([\w-]+)', b[:3000], re.I)
+    enc = m.group(1) if m else "utf-8"
+    if isinstance(enc, bytes):
+        enc = enc.decode("ascii", "ignore")
+    try:
+        return b.decode(enc, "replace")
+    except LookupError:
+        return b.decode("utf-8", "replace")
+
+
+def serve_page(ed, row):
+    b = open(os.path.join(DATA, row["path"]), "rb").read()
+    html = decode(b, row["ctype"])
+    ts = row["got_ts"] or row["ts"]
+    rewrite, base = make_rewriter(ed, row["url"], ts)
+    html = rewrite(html)
+    note = NOTICE.format(home=url_for("home"), cap=f"{WB}{ts}/{row['url']}", url=escape(row["url"]), date=fmt_ts(ts),
+                         search=url_for("search", ed=ed), years=EDITIONS[ed]["years"])
+    html, n = re.subn(r"(<body[^>]*>)", lambda m: m.group(1) + note, html, count=1, flags=re.I)
+    if not n:
+        html = note + html
+    # Analytics and other trackers on the original pages call home to services we do not run.
+    html = re.sub(r"<script[^>]+(?:googletagmanager|google-analytics|dap\.digitalgov\.gov|siteimproveanalytics)[^>]*>\s*</script>",
+                  "", html, flags=re.I)
+    r = Response(html, mimetype="text/html")
+    r.headers["Cache-Control"] = "public, max-age=3600"
+    return r
+
+
+def serve_file(row):
+    p = os.path.join(DATA, row["path"])
+    ct = (row["ctype"] or "").split(";")[0].strip() or None
+    ext = row["path"].rsplit(".", 1)[-1].lower()
+    ct = {"pdf": "application/pdf", "css": "text/css", "js": "application/javascript", "svg": "image/svg+xml"}.get(ext, ct)
+    if ct == "text/css":
+        ed = HOSTS[row["host"]]
+        rewrite, _ = make_rewriter(ed, row["url"], row["got_ts"] or row["ts"])
+        css = CSSURL.sub(lambda m: "url(" + m.group(1) + rewrite_one(rewrite, m.group(2)) + m.group(1) + ")",
+                         open(p, encoding="utf-8", errors="replace").read())
+        return Response(css, mimetype="text/css", headers={"Cache-Control": "public, max-age=86400"})
+    name = urllib.parse.unquote(urllib.parse.urlsplit(row["url"]).path.rsplit("/", 1)[-1]) or None
+    return send_file(p, mimetype=ct, max_age=86400 * 7, download_name=name, as_attachment=False)
+
+
+def rewrite_one(rewrite, u):
+    out = rewrite(f'href="{u}"')
+    return out[6:-1]
+
+
+def counts():
+    c = getattr(_local, "counts", None)
+    if c is None:
+        c = {}
+        for host, kind, n in cdb().execute("select host, kind, count(*) from q where status='done' group by 1, 2"):
+            c.setdefault(HOSTS[host], {})[kind] = n
+        _local.counts = c
+    return c
+
+
+app.jinja_env.globals.update(EDITIONS=EDITIONS, counts=counts)
+app.jinja_env.filters["unq"] = lambda p: urllib.parse.unquote(p or "").lstrip("/")
+
+
+@app.route("/")
+def home():
+    return render_template("home.html")
+
+
+@app.route("/about")
+def about():
+    return render_template("about.html")
+
+
+def fts_query(q):
+    terms = []
+    for w in re.findall(r"[\w'-]+", q, re.U)[:12]:
+        w = w.replace('"', "")
+        terms.append(f'"{w}"*' if len(w) >= 3 else f'"{w}"')
+    return " ".join(terms)
+
+
+@app.route("/search")
+def search():
+    q = (request.args.get("q") or "").strip()
+    ed = request.args.get("ed", "")
+    ed = ed if ed in EDITIONS else ""
+    kind = request.args.get("kind", "")
+    kind = kind if kind in ("page", "pdf", "document") else ""
+    page = max(1, min(100, request.args.get("page", 1, type=int) or 1))
+    rows, total, ready = [], 0, bool(sdb())
+    if q and ready:
+        where, args = ["doc match ?"], [fts_query(q)]
+        if ed:
+            where.append("ed = ?")
+            args.append(ed)
+        if kind:
+            where.append("kind = ?")
+            args.append(kind)
+        w = " and ".join(where)
+        try:
+            total = sdb().execute(f"select count(*) from doc where {w}", args).fetchone()[0]
+            rows = sdb().execute(f"select ed, kind, url, path, title, ts, snippet(doc, 1, char(1), char(2), ' … ', 24) s "
+                                 f"from doc where {w} order by bm25(doc, 8.0, 1.0) limit ? offset ?",
+                                 args + [PER, (page - 1) * PER]).fetchall()
+        except sqlite3.OperationalError:
+            rows, total = [], 0
+    return render_template("search.html", q=q, ed=ed, kind=kind, rows=rows, total=total, page=page, per=PER, ready=ready,
+                           snip=lambda s: Markup(str(escape(re.sub(r"\s+", " ", s))).replace("\x01", "<mark>").replace("\x02", "</mark>")))
+
+
+@app.route("/<ed>/", defaults={"path": ""})
+@app.route("/<ed>/<path:path>")
+def edition(ed, path):
+    if ed not in EDITIONS:
+        abort(404)
+    host = EDITIONS[ed]["host"]
+    raw_path = "/" + path
+    query = request.query_string.decode("latin-1")
+    # Flask hands us the decoded path; the Wayback Machine's keys keep percent-encoding (in lower case).
+    row = lookup(host, raw_path, query) or \
+        lookup(host, urllib.parse.quote(raw_path, safe="/:@!$&'()*+,;=-._~"), query) or \
+        lookup(host, urllib.parse.unquote(raw_path), urllib.parse.unquote(query))
+    is_file = bool(re.search(r"\.[A-Za-z0-9]{1,5}$", raw_path)) and not raw_path.lower().endswith((".html", ".htm", ".php"))
+    if not row and query and is_file:
+        row = lookup(host, urllib.parse.unquote(raw_path))  # style.css?v=abc is the same file as style.css
+    if not row:
+        # Not copied (a ?page=N listing, an address we skipped, or something the Wayback Machine does not hold):
+        # hand over to the Wayback Machine's own copy from before the edition went offline. Files go to the raw
+        # capture (id_) so stylesheets, scripts and images still work inside our pages.
+        target = f"https://{host}{raw_path}" + (f"?{query}" if query else "")
+        ts = "20250201000000"
+        try:
+            for p in (raw_path, urllib.parse.quote(raw_path, safe="/:@!$&'()*+,;=-._~")):
+                hit = cdb().execute("select ts from inv where urlkey=? or urlkey=?",
+                                    (surt(host, p, query), surt(host, p))).fetchone()
+                if hit:
+                    ts = hit[0]
+                    break
+        except sqlite3.OperationalError:
+            pass
+        return redirect(f"{WB}{ts}{'id_' if is_file else ''}/{target}", 302)
+    if row["kind"] == "page":
+        return serve_page(ed, row)
+    return serve_file(row)
+
+
+@app.errorhandler(404)
+def nf(e):
+    return render_template("404.html"), 404

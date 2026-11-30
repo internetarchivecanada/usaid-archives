@@ -1,0 +1,8 @@
+src/cdx_*.txt
+src/inventory.csv
+src/home_*.html
+venv/
+__pycache__/
+*.pyc
+data/
+logs/

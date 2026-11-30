@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}About · USAID Archive Editions, Rebuilt{% endblock %}
+{% block main %}<div class="prose">
+<h1>About this rebuild</h1>
+<p>When a new administration took office, USAID kept a frozen copy of its previous website at its own address: <b>2012-2017.usaid.gov</b> and <b>2017-2020.usaid.gov</b>. Every page of both carried the title “Archive - U.S. Agency for International Development.” Both answered “not found” from early March 2025, and on November 30, 2026 neither address answered at all.</p>
+<p>Wayback Machine Labs at the Internet Archive rebuilt both from what the Wayback Machine saved.</p>
+<h2>What is here</h2>
+<ul>
+<li><b>Every page</b> the Wayback Machine saved from either edition, each from its newest capture before March 5, 2025. That includes pages deleted or moved years before the editions went offline.</li>
+<li><b>Every PDF and document</b> those pages linked to that the Wayback Machine holds.</li>
+<li><b>Search</b> across the text of all of them.</li>
+</ul>
+<p>Each page is served exactly as it was captured. The only changes:</p>
+<ul>
+<li>Links are rewritten so they stay inside the rebuild.</li>
+<li>A notice at the top names the capture and its date, with a link to it.</li>
+<li>Analytics scripts are removed.</li>
+</ul>
+<p>Links to USAID's other websites, which are also offline, go to the Wayback Machine's copy from near the page's own date. Anything we did not copy also goes to the Wayback Machine. That includes long listing pages (“?page=2” and so on).</p>
+<h2>What is left out</h2>
+<ul>
+<li><b>Addresses made up by web crawlers.</b> Drupal's relative links let crawlers build addresses that loop, such as <code>/sh/node/2171/sh/sh/…</code>. Every one we checked repeats another page; there are about 34,000. Each is still listed in our records.</li>
+<li><b>Files the Wayback Machine never saved.</b></li>
+</ul>
+<h2>Complete files only</h2>
+<p>Some PDFs in the Wayback Machine were uploaded cut off at exactly 1 MiB (1,048,576 bytes). For every PDF without its end marker, we look for a complete capture of the same address and use that instead.</p>
+<h2>How it was made</h2>
+<p>The capture index lists every saved address of both editions. From it we copied each page and file's raw capture (the <code>id_</code> form) and checked each was complete. We then indexed the text of every page, PDF and document for search.</p>
+<p class="meta">Not a USAID website. To send a correction or ask for something to be removed, contact the Internet Archive.</p>
+</div>{% endblock %}

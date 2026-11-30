@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block main %}
+<h1>USAID's archive editions of usaid.gov, back online</h1>
+<p class="lead">USAID kept frozen copies of its website from earlier years at two addresses, <b>2012-2017.usaid.gov</b> and <b>2017-2020.usaid.gov</b>. Both stopped answering in early March 2025. This rebuild serves every page and file of both that the Wayback Machine saved, exactly as captured, with search across all of them.</p>
+<form class="q" action="{{ url_for('search') }}"><input type="search" name="q" placeholder="Search pages, PDFs and documents in both editions" aria-label="Search"><button class="btn">Search</button></form>
+<div class="eds">
+{% for k, e in EDITIONS.items() %}{% set c = counts().get(k, {}) %}
+<div class="ed"><h3><a href="{{ url_for('edition', ed=k, path='') }}">{{ e.years }}</a></h3>
+<div class="sub">{{ e.host }}</div>
+<ul><li>{{ c.get('page', 0)|n }} pages</li><li>{{ c.get('pdf', 0)|n }} PDFs</li>{% if c.get('document') %}<li>{{ c.get('document')|n }} other documents (Word, Excel, PowerPoint and more)</li>{% endif %}</ul>
+<a class="btn" href="{{ url_for('edition', ed=k, path='') }}">Open the {{ e.years }} edition</a></div>
+{% endfor %}
+</div>
+<p class="meta">Counts are of files copied so far; copying is still under way.</p>
+<h2>What happened to them</h2>
+<table class="tl">
+<tr><td>June 7, 2018</td><td>First Wayback Machine capture of 2012-2017.usaid.gov.</td></tr>
+<tr><td>May 18, 2021</td><td>First Wayback Machine capture of 2017-2020.usaid.gov.</td></tr>
+<tr><td>February 21–23, 2025</td><td>Last working homepage captures of both editions.</td></tr>
+<tr><td>March 4–6, 2025</td><td>Both homepages answer “not found” (404).</td></tr>
+<tr><td>April–May 2025</td><td>Captures record “not found” for most other pages: over 30,000 addresses.</td></tr>
+<tr><td>November 30, 2026</td><td>Both addresses still exist but do not answer.</td></tr>
+</table>
+<p class="meta">Sources: the Wayback Machine's capture index for each address; our own check on November 30, 2026. <a href="{{ url_for('about') }}">More about this rebuild</a>.</p>
+{% endblock %}

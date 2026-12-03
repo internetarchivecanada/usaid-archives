@@ -123,10 +123,15 @@ def assets():
             continue
         for ref in re.findall(r'(?:src|href)\s*=\s*["\']([^"\']+)["\']|url\(\s*["\']?([^"\')]+)', s):
             ref = ref[0] or ref[1]
-            u = urllib.parse.urljoin(url, ref.strip())
-            if urllib.parse.urlsplit(u).hostname not in (host, "www." + host):
+            try:
+                u = urllib.parse.urljoin(url, ref.strip())
+                if urllib.parse.urlsplit(u).hostname not in (host, "www." + host):
+                    continue
+                want.add(urlkey(u))
+            except ValueError:
+                # Malformed reference, e.g. square brackets read as a bad IPv6 host ("Invalid IPv6 URL").
+                # One of these crashed every run of both copy jobs for days (2026-12-03); skip it.
                 continue
-            want.add(urlkey(u))
     q = 0
     for k in want:
         r = inv.get(k) or inv.get(k.split("?")[0])

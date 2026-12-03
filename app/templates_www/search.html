@@ -8,6 +8,7 @@
 <select name="kind" aria-label="Type"><option value="">Everything</option><option value="page" {{ 'selected' if kind=='page' }}>Pages</option><option value="pdf" {{ 'selected' if kind=='pdf' }}>PDFs</option><option value="document" {{ 'selected' if kind=='document' }}>Other documents</option></select>
 <button class="btn">Search</button></form>
 {% if not ready %}<p>Search is being built while the pages and files are copied. Until it is ready, <a href="{{ url_for('edition', ed='2025', path='') }}">open usaid.gov</a> and browse it.</p>
+{% elif failed %}<p role="alert"><strong>Search could not be run just now. Please try again in a few minutes.</strong></p>
 {% elif q %}
 <p class="meta">{{ total|n }} result{{ '' if total == 1 else 's' }}</p>
 <ul class="res">{% for r in rows %}

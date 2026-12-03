@@ -274,7 +274,7 @@ def search():
     kind = request.args.get("kind", "")
     kind = kind if kind in ("page", "pdf", "document") else ""
     page = max(1, min(100, request.args.get("page", 1, type=int) or 1))
-    rows, total, ready = [], 0, bool(sdb())
+    rows, total, ready, failed = [], 0, bool(sdb()), False
     if q and ready:
         where, args = ["doc match ?"], [fts_query(q)]
         if ed:
@@ -290,9 +290,12 @@ def search():
                                  f"from doc where {w} order by bm25(doc, 8.0, 1.0) limit ? offset ?",
                                  args + [PER, (page - 1) * PER]).fetchall()
         except sqlite3.OperationalError:
-            rows, total = [], 0
+            # The index could not be read. Say so: "0 results" would claim there is nothing to find.
+            rows, total, failed = [], 0, True
     return render_template("search.html", q=q, ed=ed, kind=kind, rows=rows, total=total, page=page, per=PER, ready=ready,
-                           snip=lambda s: Markup(str(escape(re.sub(r"\s+", " ", s))).replace("\x01", "<mark>").replace("\x02", "</mark>")))
+                           failed=failed,
+                           snip=lambda s: Markup(str(escape(re.sub(r"\s+", " ", s))).replace("\x01", "<mark>").replace("\x02", "</mark>"))
+                           ), (503 if failed else 200)
 
 
 @app.route("/<ed>/", defaults={"path": ""})
@@ -353,7 +356,7 @@ def search_json():
             rows = sdb().execute("select ed, kind, url, path, title, ts from doc where doc match ? "
                                  "order by bm25(doc, 8.0, 1.0) limit 5", (fq,)).fetchall()
         except sqlite3.OperationalError:
-            rows, total = [], 0
+            return jsonify(error="search could not be run"), 503
     kinds = {"pdf": "PDF", "document": "Document"}
     res = [dict(title=r["title"] or r["url"], url=url_for("edition", ed=r["ed"], path=urllib.parse.unquote(r["path"] or "").lstrip("/")),
                 note=f'{kinds.get(r["kind"], "Page")} · {EDITIONS[r["ed"]]["years"]} · captured {fmt_ts(r["ts"])}')

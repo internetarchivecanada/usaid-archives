@@ -154,6 +154,24 @@ def todo(c, limit):
     return rows, left
 
 
+def settle(path, wait=20):
+    """Leave a database as an ordinary file once this job has finished with it.
+
+    The site opens these files read-only, as another user. A file left in write-ahead-log mode cannot be opened that
+    way after the job has gone, because the -shm file it needs goes with the job, and the site then finds nothing.
+    If another program still has the file open, the mode stays as it is and so do its -wal and -shm files, which
+    works too."""
+    if not os.path.exists(path):
+        return
+    try:
+        c = sqlite3.connect(path, timeout=wait)
+        mode = c.execute("pragma journal_mode=delete").fetchone()[0]
+        c.close()
+    except sqlite3.Error as e:
+        mode = "unchanged (%s)" % e
+    print(time.strftime("%F %T"), os.path.basename(path), "journal mode:", mode, flush=True)
+
+
 def run():
     os.makedirs(os.path.join(DATA, "tmp"), exist_ok=True)
     c = sconn()
@@ -163,7 +181,11 @@ def run():
         if not rows:
             if left == 0:
                 log("all indexed")
+                c.close()
                 status()
+                # This job is the last one out: leave both files so the site can open them after a restart.
+                settle(os.path.join(DATA, "search.db"), 90)
+                settle(os.path.join(DATA, "copy.db"), 90)
                 return
             time.sleep(120)
             continue
@@ -177,6 +199,7 @@ def status():
     print("search rows by edition and kind:", c.execute("select ed, kind, count(*) from doc group by 1,2").fetchall())
     print("seen %s, duplicates skipped %s, empty %s, errors %s" % c.execute(
         "select count(*), sum(err like 'same text%'), sum(chars=0 and err is null), sum(err is not null and err not like 'same text%') from seen").fetchone())
+    c.close()
 
 
 if __name__ == "__main__":

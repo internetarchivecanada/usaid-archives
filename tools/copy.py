@@ -260,6 +260,24 @@ def one(row):
     c.close()
 
 
+def settle(path, wait=20):
+    """Leave a database as an ordinary file once this job has finished with it.
+
+    The site opens these files read-only, as another user. A file left in write-ahead-log mode cannot be opened that
+    way after the job has gone, because the -shm file it needs goes with the job, and the site then finds nothing.
+    If another program still has the file open, the mode stays as it is and so do its -wal and -shm files, which
+    works too."""
+    if not os.path.exists(path):
+        return
+    try:
+        c = sqlite3.connect(path, timeout=wait)
+        mode = c.execute("pragma journal_mode=delete").fetchone()[0]
+        c.close()
+    except sqlite3.Error as e:
+        mode = "unchanged (%s)" % e
+    print(time.strftime("%F %T"), os.path.basename(path), "journal mode:", mode, flush=True)
+
+
 def run():
     c = conn()
     last = 0
@@ -277,6 +295,8 @@ def run():
                 continue
             log("queue empty; done")
             status(c)
+            c.close()
+            settle(os.path.join(DATA, "copy.db"))
             return
         with ThreadPoolExecutor(THREADS) as ex:
             list(ex.map(one, rows))

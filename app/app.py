@@ -6,12 +6,14 @@ Flask, served under a path prefix (X-Forwarded-Prefix).
 """
 import json, os, re, sqlite3, threading, urllib.parse
 from markupsafe import Markup, escape
-from flask import Flask, render_template, request, abort, redirect, Response, send_file, url_for
+from flask import Flask, render_template, request, abort, redirect, Response, send_file, url_for, jsonify
+import rebuilt_strip  # the shared "USAID, Rebuilt" bar; owned by the usaid-rebuilt repo, do not edit the copy here
 
 DATA = os.environ.get("UA_DATA", "/Volumes/8tb-ext/data/usaid-archives")
 COPYDB = os.path.join(DATA, "copy.db")
 SEARCHDB = os.path.join(DATA, "search.db")
 SITE = os.environ.get("UA_SITE", "archives")
+HERE = "usaid-archives" if SITE == "archives" else "usaid-" + SITE  # this site's name on the studio, for the shared bar
 SITES = {
     "archives": {
         "2012-2017": {"host": "2012-2017.usaid.gov", "years": "2012–2017", "label": "the 2012–2017 archive"},
@@ -33,6 +35,7 @@ if "www.usaid.gov" in HOSTS:
 WB = "https://web.archive.org/web/"
 PER = 40
 app = Flask(__name__, template_folder="templates" if SITE == "archives" else "templates_" + SITE)
+app.jinja_env.globals.update(rebuilt_css=Markup(rebuilt_strip.css_tag()), rebuilt_strip=Markup(rebuilt_strip.html(HERE)))
 
 
 class Prefix:
@@ -202,6 +205,7 @@ def serve_page(ed, row):
     html, n = re.subn(r"(<body[^>]*>)", lambda m: m.group(1) + note, html, count=1, flags=re.I)
     if not n:
         html = note + html
+    html = rebuilt_strip.inject(html, HERE)  # the shared "USAID, Rebuilt" bar, above our notice
     # Analytics and other trackers on the original pages call home to services we do not run.
     html = re.sub(r"<script[^>]+(?:googletagmanager|google-analytics|dap\.digitalgov\.gov|siteimproveanalytics)[^>]*>\s*</script>",
                   "", html, flags=re.I)
@@ -325,6 +329,36 @@ def edition(ed, path):
     if row["kind"] == "page":
         return serve_page(ed, row)
     return serve_file(row)
+
+
+# ------------------------------------------------------------------ search across all USAID rebuilds
+def found(q, total, results, more, capped=False):
+    """What the search across all rebuilds (/usaid-rebuilt/search/) asks each one for: how many matches (capped: the
+    count stopped there, the real number is higher) and the first few."""
+    r = jsonify(q=q, total=total, capped=capped, more=more, results=results)
+    r.headers["Cache-Control"] = "public, max-age=600"
+    r.headers["X-Robots-Tag"] = "noindex"
+    return r
+
+
+@app.route("/search.json")
+def search_json():
+    q = (request.args.get("q") or "").strip()[:200]
+    fq = fts_query(q)
+    rows, total = [], 0
+    if fq and sdb():
+        try:
+            # Counting every match of a common word is slow on a large index, so the count stops at 10,000.
+            total = sdb().execute("select count(*) from (select 1 from doc where doc match ? limit 10000)", (fq,)).fetchone()[0]
+            rows = sdb().execute("select ed, kind, url, path, title, ts from doc where doc match ? "
+                                 "order by bm25(doc, 8.0, 1.0) limit 5", (fq,)).fetchall()
+        except sqlite3.OperationalError:
+            rows, total = [], 0
+    kinds = {"pdf": "PDF", "document": "Document"}
+    res = [dict(title=r["title"] or r["url"], url=url_for("edition", ed=r["ed"], path=urllib.parse.unquote(r["path"] or "").lstrip("/")),
+                note=f'{kinds.get(r["kind"], "Page")} · {EDITIONS[r["ed"]]["years"]} · captured {fmt_ts(r["ts"])}')
+           for r in rows]
+    return found(q, total, res, url_for("search", q=q), capped=total >= 10000)
 
 
 @app.errorhandler(404)

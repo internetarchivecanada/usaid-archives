@@ -214,8 +214,48 @@ def serve_page(ed, row):
     return r
 
 
+_incomplete = (None, {})
+
+
+def incomplete():
+    """Saved files known to be incomplete, from <data>/incomplete.json: {path: {size, why, url}}."""
+    global _incomplete
+    f = os.path.join(DATA, "incomplete.json")
+    try:
+        m = os.path.getmtime(f)
+    except OSError:
+        return {}
+    if _incomplete[0] != m:
+        with open(f) as fh:
+            _incomplete = (m, json.load(fh))
+    return _incomplete[1]
+
+
+def still_incomplete(path):
+    """The record for this file, unless the file has since been replaced (its size changed)."""
+    rec = incomplete().get(path)
+    try:
+        return rec if rec and os.path.getsize(os.path.join(DATA, path)) == rec["size"] else None
+    except OSError:
+        return None
+
+
+def incomplete_urls():
+    return {v["url"] for k, v in incomplete().items() if still_incomplete(k)}
+
+
 def serve_file(row):
     p = os.path.join(DATA, row["path"])
+    rec = still_incomplete(row["path"])
+    if rec and not request.args.get("partial"):
+        # Say the copy is incomplete before handing it over: on its own it often shows as a blank window.
+        q = request.query_string.decode("latin-1")
+        name = urllib.parse.unquote(urllib.parse.urlsplit(row["url"]).path.rsplit("/", 1)[-1])
+        r = Response(render_template("incomplete.html", rec=rec, name=name, url=row["url"],
+                                     anyway="?" + (q + "&" if q else "") + "partial=1"))
+        r.headers["Cache-Control"] = "no-cache"
+        r.headers["X-Robots-Tag"] = "noindex"
+        return r
     ct = (row["ctype"] or "").split(";")[0].strip() or None
     ext = row["path"].rsplit(".", 1)[-1].lower()
     ct = {"pdf": "application/pdf", "css": "text/css", "js": "application/javascript", "svg": "image/svg+xml"}.get(ext, ct)
@@ -293,7 +333,7 @@ def search():
             # The index could not be read. Say so: "0 results" would claim there is nothing to find.
             rows, total, failed = [], 0, True
     return render_template("search.html", q=q, ed=ed, kind=kind, rows=rows, total=total, page=page, per=PER, ready=ready,
-                           failed=failed,
+                           failed=failed, cut=incomplete_urls(),
                            snip=lambda s: Markup(str(escape(re.sub(r"\s+", " ", s))).replace("\x01", "<mark>").replace("\x02", "</mark>"))
                            ), (503 if failed else 200)
 
@@ -305,7 +345,7 @@ def edition(ed, path):
         abort(404)
     host = EDITIONS[ed]["host"]
     raw_path = "/" + path
-    query = request.query_string.decode("latin-1")
+    query = re.sub(r"(^|&)partial=1$", "", request.query_string.decode("latin-1"))  # our own, not the original's
     # Flask hands us the decoded path; the Wayback Machine's keys keep percent-encoding (in lower case).
     row = lookup(host, raw_path, query) or \
         lookup(host, urllib.parse.quote(raw_path, safe="/:@!$&'()*+,;=-._~"), query) or \
@@ -358,8 +398,9 @@ def search_json():
         except sqlite3.OperationalError:
             return jsonify(error="search could not be run"), 503
     kinds = {"pdf": "PDF", "document": "Document"}
+    cut = incomplete_urls()
     res = [dict(title=r["title"] or r["url"], url=url_for("edition", ed=r["ed"], path=urllib.parse.unquote(r["path"] or "").lstrip("/")),
-                note=f'{kinds.get(r["kind"], "Page")} · {EDITIONS[r["ed"]]["years"]} · captured {fmt_ts(r["ts"])}')
+                note=f'{kinds.get(r["kind"], "Page")} · {EDITIONS[r["ed"]]["years"]} · captured {fmt_ts(r["ts"])}' + (' · incomplete copy' if r["url"] in cut else ''))
            for r in rows]
     return found(q, total, res, url_for("search", q=q), capped=total >= 10000)
 

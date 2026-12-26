@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Incomplete copy: {{ name }}{% endblock %}
+{% block main %}
+<h1>This copy is incomplete</h1>
+<p class="lead">Our saved copy of <strong style="overflow-wrap:anywhere">{{ name }}</strong> {% if rec.why == 'empty' %}is empty{% elif rec.why == 'cut at 1 MiB' %}stops after the first 1&nbsp;MB, so it may not open or may be missing pages{% else %}is missing its end, so it may not open or may be missing pages{% endif %}. We have not found a complete copy.</p>
+<p>{% if rec.why != 'empty' %}<a class="btn" href="{{ anyway }}">Open the incomplete copy</a> {% endif %}<a href="https://web.archive.org/web/*/{{ url }}">See the Wayback Machine's captures of this file</a></p>
+<p class="meta" style="overflow-wrap:anywhere">Original address: {{ url }}</p>
+{% endblock %}
